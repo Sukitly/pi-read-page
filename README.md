@@ -63,13 +63,13 @@ read-page(url, offset?, limit?, refresh?, preserveQuery?)
 
 Parameters:
 
-| Parameter | Default | Description |
-| --- | --- | --- |
-| `url` | required | HTTP or HTTPS URL to read. |
-| `offset` | `1` | 1-based line offset for pagination. |
-| `limit` | `300` | Number of lines to return. Maximum `1000`. |
-| `refresh` | `false` | Force browser re-extraction and overwrite cache. |
-| `preserveQuery` | `false` | Preserve URL query parameters. By default query params are stripped for canonical cache keys. |
+| Parameter       | Default  | Description                                                                                   |
+| --------------- | -------- | --------------------------------------------------------------------------------------------- |
+| `url`           | required | HTTP or HTTPS URL to read.                                                                    |
+| `offset`        | `1`      | 1-based line offset for pagination.                                                           |
+| `limit`         | `300`    | Number of lines to return. Maximum `1000`.                                                    |
+| `refresh`       | `false`  | Force browser re-extraction and overwrite cache.                                              |
+| `preserveQuery` | `false`  | Preserve URL query parameters. By default query params are stripped for canonical cache keys. |
 
 Use the returned `Next offset` to continue reading long pages.
 
@@ -132,19 +132,19 @@ READ_PAGE_ALLOW_PRIVATE_NETWORK=1 pi
 
 Optional environment variables:
 
-| Variable | Default | Description |
-| --- | --- | --- |
-| `READ_PAGE_CHROME_PATH` | unset | Explicit Chrome/Chromium executable path. |
-| `READ_PAGE_BROWSER_CHANNEL` | `chrome` | Playwright browser channel. |
-| `READ_PAGE_MACOS_BACKGROUND` | enabled on macOS | Set to `0` to avoid the unauthenticated loopback CDP port and use Playwright's direct launcher, which may take foreground focus. |
-| `READ_PAGE_MAX_CONCURRENCY` | `4` | Maximum number of browser pages extracted concurrently. Clamped to `1`-`16`. |
-| `READ_PAGE_IDLE_CLOSE_MS` | `500` | Delay before closing Chrome after the final page lease is released. Clamped to `0`-`10000`. |
-| `READ_PAGE_PROFILE_DIR` | `~/.pi/agent/read-page/browser-profile` | Persistent browser profile directory. |
-| `READ_PAGE_DISABLE_TEMP_PROFILE_FALLBACK` | unset | Set to `1` to fail instead of using a temporary profile when the persistent profile is locked. |
-| `READ_PAGE_ALLOW_PRIVATE_NETWORK` | unset | Set to `1` to allow private/local network access. |
-| `READ_PAGE_PARSE_TIMEOUT_MS` | `8000` | Defuddle parse timeout before sync fallback. |
-| `READ_PAGE_DEFUDDLE_ASYNC` | unset | Set to `1` to allow Defuddle third-party async extraction. |
-| `READ_PAGE_DEFUDDLE_DEBUG` | unset | Set to `1` to include Defuddle debug information. |
+| Variable                                  | Default                                 | Description                                                                                                                      |
+| ----------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `READ_PAGE_CHROME_PATH`                   | unset                                   | Explicit Chrome/Chromium executable path.                                                                                        |
+| `READ_PAGE_BROWSER_CHANNEL`               | `chrome`                                | Playwright browser channel.                                                                                                      |
+| `READ_PAGE_MACOS_BACKGROUND`              | enabled on macOS                        | Set to `0` to avoid the unauthenticated loopback CDP port and use Playwright's direct launcher, which may take foreground focus. |
+| `READ_PAGE_MAX_CONCURRENCY`               | `4`                                     | Maximum number of browser pages extracted concurrently. Clamped to `1`-`16`.                                                     |
+| `READ_PAGE_IDLE_CLOSE_MS`                 | `500`                                   | Delay before closing Chrome after the final page lease is released. Clamped to `0`-`10000`.                                      |
+| `READ_PAGE_PROFILE_DIR`                   | `~/.pi/agent/read-page/browser-profile` | Persistent browser profile directory.                                                                                            |
+| `READ_PAGE_DISABLE_TEMP_PROFILE_FALLBACK` | unset                                   | Set to `1` to fail instead of using a temporary profile when the persistent profile is locked.                                   |
+| `READ_PAGE_ALLOW_PRIVATE_NETWORK`         | unset                                   | Set to `1` to allow private/local network access.                                                                                |
+| `READ_PAGE_PARSE_TIMEOUT_MS`              | `8000`                                  | Defuddle parse timeout before sync fallback.                                                                                     |
+| `READ_PAGE_DEFUDDLE_ASYNC`                | unset                                   | Set to `1` to allow Defuddle third-party async extraction.                                                                       |
+| `READ_PAGE_DEFUDDLE_DEBUG`                | unset                                   | Set to `1` to include Defuddle debug information.                                                                                |
 
 ## Development
 

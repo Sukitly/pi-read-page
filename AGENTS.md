@@ -38,14 +38,17 @@
 ## Commands
 
 - After code changes, run:
+
   ```bash
   bun run lint
   ```
 - If tests are added or modified, also run:
+
   ```bash
   bun test
   ```
 - Browser integration tests are optional unless the change touches browser/runtime/extraction behavior:
+
   ```bash
   bun run integration -- https://example.com
   ```
