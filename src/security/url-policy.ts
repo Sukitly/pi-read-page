@@ -1,6 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
+export class UrlPolicyError extends Error {}
 export type UrlNormalization = {
   strip_fragment: boolean;
   strip_query: boolean;
@@ -173,15 +174,17 @@ function parseHttpUrl(input: string): URL {
   try {
     parsed = new URL(input.trim());
   } catch {
-    throw new Error(`Invalid URL: ${input}`);
+    throw new UrlPolicyError(`Invalid URL`);
   }
 
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error(
-      `Only http:// and https:// URLs are supported. Refusing URL: ${input}`,
+    throw new UrlPolicyError(
+      `Only http:// and https:// URLs are supported. Refusing URL`,
     );
   }
 
+  if (parsed.username || parsed.password)
+    throw new UrlPolicyError("Credentials in URLs are not supported");
   return parsed;
 }
 
@@ -190,14 +193,14 @@ async function enforceDnsPolicy(host: string): Promise<void> {
   try {
     records = await lookup(host, { all: true, verbatim: true });
   } catch (error) {
-    throw new Error(
+    throw new UrlPolicyError(
       `Failed to resolve hostname ${host}: ${errorMessage(error)}`,
     );
   }
 
   for (const record of records) {
     if (isPrivateIp(record.address)) {
-      throw new Error(
+      throw new UrlPolicyError(
         `Refusing hostname ${host} because DNS resolved to private/local address ${record.address}. Set READ_PAGE_ALLOW_PRIVATE_NETWORK=1 to allow it explicitly.`,
       );
     }
@@ -214,13 +217,13 @@ function enforceHostPolicy(hostname: string): void {
     host.endsWith(".local") ||
     host.endsWith(".internal")
   ) {
-    throw new Error(
+    throw new UrlPolicyError(
       `Refusing private/local hostname: ${hostname}. Set READ_PAGE_ALLOW_PRIVATE_NETWORK=1 to allow it explicitly.`,
     );
   }
 
   if (isIP(host) && isPrivateIp(host)) {
-    throw new Error(
+    throw new UrlPolicyError(
       `Refusing private/local IP address: ${hostname}. Set READ_PAGE_ALLOW_PRIVATE_NETWORK=1 to allow it explicitly.`,
     );
   }

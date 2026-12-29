@@ -1,11 +1,7 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import {
-  DEFAULT_MAX_BYTES,
-  truncateHead,
-} from "@earendil-works/pi-coding-agent";
 import type { NormalizedUrl, UrlNormalization } from "../security/url-policy";
 import type { ConfidenceReport, PageMetadata } from "../types";
 
@@ -88,15 +84,18 @@ function cacheKey(url: string): string {
   return `${host}--${slug}--${urlHash.slice(0, 12)}`;
 }
 
-export function cachePaths(url: string): {
+export function cachePaths(
+  url: string,
+  root = CACHE_DIR,
+): {
   dirPath: string;
   mdPath: string;
   metaPath: string;
   key: string;
   urlSha256: string;
 } {
-  const key = cacheKey(url);
-  const dirPath = path.join(CACHE_DIR, key);
+  const key = root === CACHE_DIR ? cacheKey(url) : sha256(url);
+  const dirPath = path.join(root, key);
   return {
     dirPath,
     mdPath: path.join(dirPath, "content.md"),
@@ -114,7 +113,7 @@ export function paginate(
   markdown: string,
   offset: number,
   limit: number,
-  maxBytes: number = DEFAULT_MAX_BYTES,
+  maxBytes: number = 50 * 1024,
 ): Pagination {
   const lines = markdown.split(/\r?\n/);
   const totalLines = lines.length;
@@ -135,36 +134,39 @@ export function paginate(
   // Truncate the selected window by bytes here so nextOffset reflects the lines
   // actually emitted. Computing nextOffset from the full line window would
   // permanently skip any tail lines dropped by byte truncation.
-  const truncation = truncateHead(windowText, { maxBytes });
-  // Math.max(1, ...) guarantees forward progress even when a single oversized
-  // line yields zero output lines, avoiding a nextOffset === offset loop.
-  const shownLineCount = truncation.truncated
-    ? Math.max(1, truncation.outputLines)
-    : endIndex - startIndex;
+  const totalBytes = Buffer.byteLength(windowText);
+  let shownBytes = 0;
+  let count = 0;
+  for (let i = startIndex; i < endIndex; i++) {
+    const size = Buffer.byteLength(lines[i]) + (count ? 1 : 0);
+    if (shownBytes + size > maxBytes) break;
+    shownBytes += size;
+    count++;
+  }
+  const shownLineCount = Math.max(1, count);
   const shownEnd = startIndex + shownLineCount;
   return {
-    selected: truncation.content,
+    selected: lines.slice(startIndex, startIndex + count).join("\n"),
     totalLines,
     shownStart: Math.min(offset, totalLines),
     shownEnd,
     nextOffset: shownEnd < totalLines ? shownEnd + 1 : undefined,
-    truncated: truncation.truncated,
-    shownBytes: truncation.outputBytes,
-    totalBytes: truncation.totalBytes,
+    truncated: totalBytes > maxBytes,
+    shownBytes,
+    totalBytes,
   };
 }
 
 export async function loadCached(
   url: string,
+  root = CACHE_DIR,
 ): Promise<CachedDocument | undefined> {
-  const paths = cachePaths(url);
+  const paths = cachePaths(url, root);
   try {
     return await loadCachedFromPaths(url, paths);
   } catch (error) {
     if (!isNotFoundError(error)) {
-      console.warn(
-        `[read-page] Ignoring corrupt cache for ${url}: ${errorMessage(error)}`,
-      );
+      console.warn("[read-page] Ignoring corrupt cache entry");
     }
     return undefined;
   }
@@ -197,35 +199,35 @@ function isNotFoundError(error: unknown): boolean {
   );
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 async function writeFileAtomic(
   filePath: string,
   content: string,
 ): Promise<void> {
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmpPath, content, "utf8");
+  const tmpPath = `${filePath}.${randomUUID()}.tmp`;
+  await writeFile(tmpPath, content, { encoding: "utf8", mode: 0o600 });
   await rename(tmpPath, filePath);
 }
 
-export async function saveCached(params: {
-  normalized: NormalizedUrl;
-  finalUrl: string;
-  markdown: string;
-  extractor: "defuddle";
-  extraction: string;
-  parseMode: string;
-  userAction: boolean;
-  confidence: ConfidenceReport;
-  metadata: PageMetadata;
-  browserProfile?: "persistent" | "temporary";
-}): Promise<CacheMeta> {
+export async function saveCached(
+  params: {
+    normalized: NormalizedUrl;
+    finalUrl: string;
+    markdown: string;
+    extractor: "defuddle";
+    extraction: string;
+    parseMode: string;
+    userAction: boolean;
+    confidence: ConfidenceReport;
+    metadata: PageMetadata;
+    browserProfile?: "persistent" | "temporary";
+  },
+  root = CACHE_DIR,
+): Promise<CacheMeta> {
   const { dirPath, mdPath, metaPath, key, urlSha256 } = cachePaths(
     params.normalized.url,
+    root,
   );
-  await mkdir(dirPath, { recursive: true });
+  await mkdir(dirPath, { recursive: true, mode: 0o700 });
 
   const now = Date.now();
   const ttlDays = params.userAction ? USER_ACTION_TTL_DAYS : DEFAULT_TTL_DAYS;

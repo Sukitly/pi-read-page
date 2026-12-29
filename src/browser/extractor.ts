@@ -1,4 +1,5 @@
 import type { DefuddleOptions, DefuddleResponse } from "defuddle/full";
+import { Defuddle } from "pi-read-page/defuddle";
 import type { Page } from "playwright-core";
 import { createPolicyFetch } from "../security/url-policy";
 import type { ExtractedPage, PageMetadata, UserActionDecision } from "../types";
@@ -14,23 +15,21 @@ import {
 const DEFAULT_PARSE_TIMEOUT_MS = 8_000;
 
 type ParseMode = ExtractedPage["parseMode"];
-type DefuddleNodeModule = typeof import("defuddle/node");
-
-let defuddleNodeModulePromise: Promise<DefuddleNodeModule> | undefined;
-
-async function getDefuddleNodeModule(): Promise<DefuddleNodeModule> {
-  defuddleNodeModulePromise ??= import("defuddle/node");
-  return defuddleNodeModulePromise;
-}
-
-export async function extractMarkdown(page: Page): Promise<ExtractedPage> {
+export async function extractMarkdown(
+  page: Page,
+  localOnly = false,
+): Promise<ExtractedPage> {
   await flattenOpenShadowRoots(page);
 
   const url = page.url();
   const rawHtml = await page.content();
   const { fallbackDocument, extractionHtml, sanitizedHtml } =
     prepareHtmlForExtraction(rawHtml, url);
-  const { result, parseMode } = await parseWithDefuddle(extractionHtml, url);
+  const { result, parseMode } = await parseWithDefuddle(
+    extractionHtml,
+    url,
+    localOnly,
+  );
 
   const contentHtml = result.content || fallbackDocument.body?.innerHTML || "";
   const markdown = (
@@ -38,7 +37,7 @@ export async function extractMarkdown(page: Page): Promise<ExtractedPage> {
   ).trim();
   const textLength = cleanText(markdown).length;
   const metadata = buildMetadata(result);
-  const title = cleanText(result.title || document.title || url);
+  const title = cleanText(result.title || fallbackDocument.title || url);
 
   const withoutConfidence = {
     url,
@@ -71,22 +70,22 @@ export function decideUserAction(extracted: ExtractedPage): UserActionDecision {
 async function parseWithDefuddle(
   html: string,
   url: string,
+  localOnly: boolean,
 ): Promise<{ result: DefuddleResponse; parseMode: ParseMode }> {
-  const allowThirdPartyAsync = process.env.READ_PAGE_DEFUDDLE_ASYNC === "1";
+  const allowThirdPartyAsync =
+    !localOnly && process.env.READ_PAGE_DEFUDDLE_ASYNC === "1";
   const timeoutMs =
     Number.parseInt(process.env.READ_PAGE_PARSE_TIMEOUT_MS || "", 10) ||
     DEFAULT_PARSE_TIMEOUT_MS;
   const options: DefuddleOptions = {
     url,
-    debug: process.env.READ_PAGE_DEFUDDLE_DEBUG === "1",
+    debug: !localOnly && process.env.READ_PAGE_DEFUDDLE_DEBUG === "1",
     useAsync: allowThirdPartyAsync,
     includeReplies: "extractors",
     separateMarkdown: true,
     markdown: false,
     fetch: createPolicyFetch(),
   };
-
-  const { Defuddle } = await getDefuddleNodeModule();
 
   try {
     const result = await withTimeout(Defuddle(html, url, options), timeoutMs);
