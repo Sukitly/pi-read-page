@@ -21,11 +21,7 @@ export const USER_ACTION_TTL_DAYS = 1;
 
 export type ReadPageCacheSource = "browser";
 export type ReadPageCacheStatus =
-  | "hit"
-  | "miss"
-  | "refresh"
-  | "refresh-failed-fresh"
-  | "stale-fallback";
+  "hit" | "miss" | "refresh" | "refresh-failed-fresh" | "stale-fallback";
 
 export type CacheMeta = {
   version: number;
