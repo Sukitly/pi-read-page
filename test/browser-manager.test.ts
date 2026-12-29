@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   closeBrowser,
   closePage,
+  createBrowserManager,
   openPage,
   setBrowserAutomationForTest,
   setMacosBackgroundLauncherForTest,
@@ -33,6 +34,7 @@ function createContext(
   overrides: Record<string, unknown> = {},
 ) {
   return {
+    newCDPSession: async () => ({ on: vi.fn(), send: vi.fn(async () => ({})) }),
     route: vi.fn(async () => undefined),
     newPage: vi.fn(async () => page),
     close: vi.fn(async () => undefined),
@@ -124,6 +126,32 @@ afterEach(async () => {
 });
 
 describe("browser manager lifecycle", () => {
+  it("keeps server browser profiles separate from each other and the Coding Agent environment", async () => {
+    const root = await useTemporaryProfileEnv();
+    const first = path.join(root, "session-1");
+    const second = path.join(root, "session-2");
+    const a = createBrowserManager(first);
+    const b = createBrowserManager(second);
+    const one = createContext(),
+      two = createContext();
+    launchPersistentContext
+      .mockResolvedValueOnce(one)
+      .mockResolvedValueOnce(two);
+    try {
+      const pageA = await a.openPage("https://example.com");
+      const pageB = await b.openPage("https://example.com");
+      expect(launchPersistentContext.mock.calls.map((call) => call[0])).toEqual(
+        [first, second],
+      );
+      await pageA.close();
+      await a.closeBrowser();
+      expect(one.close).toHaveBeenCalledTimes(1);
+      expect(two.close).not.toHaveBeenCalled();
+      await pageB.close();
+    } finally {
+      await Promise.all([a.closeBrowser(), b.closeBrowser()]);
+    }
+  });
   it("uses Playwright's direct headed launcher when background launch is explicitly disabled", async () => {
     const profileDir = await useTemporaryProfileEnv();
     const page = createPage();

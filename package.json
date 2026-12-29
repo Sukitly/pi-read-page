@@ -1,7 +1,7 @@
 {
   "name": "pi-read-page",
   "version": "0.2.0",
-  "description": "Read webpages through a local browser and return Markdown for Pi coding agent.",
+  "description": "Read rendered HTTP and HTTPS pages as Markdown in Pi Coding Agent or Pi Roam, with local Chrome and human handoff.",
   "type": "module",
   "license": "MIT",
   "author": "Sukitly",
@@ -14,6 +14,7 @@
     "url": "https://github.com/Sukitly/pi-read-page/issues"
   },
   "keywords": [
+    "pi-roam-plugin",
     "pi-package",
     "pi-extension",
     "pi",
@@ -22,14 +23,30 @@
     "markdown"
   ],
   "files": [
+    "tsconfig.json",
     "extensions",
+    "roam",
     "src",
     "README.md",
     "LICENSE",
     "package.json"
   ],
+  "exports": {
+    "./defuddle": "./src/browser/defuddle.js",
+    "./roam/contract.ts": "./roam/contract.ts"
+  },
   "publishConfig": {
     "access": "public"
+  },
+  "chord": {
+    "plugins": [
+      "roam"
+    ],
+    "external": [
+      "pi-read-page",
+      "playwright-core",
+      "linkedom"
+    ]
   },
   "pi": {
     "extensions": [
@@ -39,6 +56,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:roam": "node --import @earendil-works/pi-roam/v1/testing/register --test roam/test/*.node.ts",
     "integration": "tsx scripts/integration-read-page.ts",
     "lint": "bun run typecheck && bunx --bun @biomejs/biome check --error-on-warnings --write .",
     "release": "tsx scripts/release.ts"
@@ -48,12 +66,28 @@
     "linkedom": "^0.18.15",
     "playwright-core": "^1.66.1"
   },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-roam": {
+      "optional": true
+    },
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
+    },
+    "typebox": {
+      "optional": true
+    }
+  },
   "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.12.0",
     "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-tui": "*",
     "typebox": "*"
   },
   "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0",
     "@biomejs/biome": "2.6.12",
     "@earendil-works/pi-coding-agent": "^1.12.0",
     "@earendil-works/pi-tui": "^1.12.0",

@@ -1,7 +1,17 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Page } from "playwright-core";
 import { describe, expect, it, vi } from "vitest";
 import type { ManagedPage } from "../src/browser/browser-manager";
+import { cachePaths } from "../src/cache/cache";
+import {
+  type ExtractionRuntime,
+  HandoffError,
+  readPage,
+} from "../src/core/reader";
+import { UrlPolicyError } from "../src/security/url-policy";
 import { extractWithOptionalUserAction } from "../src/tools/read-page";
 import type { ExtractedPage } from "../src/types";
 
@@ -60,6 +70,109 @@ function createContext() {
   return { hasUI: false } as unknown as ExtensionContext;
 }
 
+describe("scoped reads", () => {
+  const url = "https://93.184.216.34/";
+  async function fixture() {
+    const root = await mkdtemp(join(tmpdir(), "reader-cache-"));
+    const runtime: ExtractionRuntime<null> = {
+      openPage: async () => createManagedPage(createPage(url)),
+      closePage: async (m) => m.close(),
+      settlePage: async () => {},
+      extractMarkdown: async () => extractedPage(url),
+      decideUserAction: (p) => ({ required: false, confidence: p.confidence }),
+      waitForUserAction: async () => false,
+    };
+    const read = (scope = "a", refresh = false, signal?: AbortSignal) =>
+      readPage(
+        { url, refresh },
+        null,
+        runtime,
+        signal,
+        undefined,
+        join(root, scope),
+      );
+    return {
+      read,
+      runtime,
+      paths: cachePaths(url, join(root, "a")),
+      clean: () => rm(root, { recursive: true, force: true }),
+    };
+  }
+  it("isolates private documents, labels refresh failures and refuses an unsafe cached target", async () => {
+    const { read, runtime, paths, clean } = await fixture();
+    try {
+      expect((await read()).details.cache).toBe("miss");
+      runtime.extractMarkdown = async () => ({
+        ...extractedPage(url),
+        markdown: "separate",
+      });
+      expect((await read("b")).details.cache).toBe("miss");
+      const hit = await read();
+      expect(hit.details.cache).toBe("hit");
+      expect(hit.content[0].text).not.toContain("separate");
+      expect((await read("a", true)).details.cache).toBe("refresh");
+      runtime.openPage = async () => {
+        throw new Error("private query");
+      };
+      const fallback = await read("a", true);
+      expect(fallback.details.cache).toBe("refresh-failed-fresh");
+      expect(fallback.content[0].text).not.toContain("private query");
+      const meta = JSON.parse(await readFile(paths.metaPath, "utf8"));
+      await writeFile(
+        paths.metaPath,
+        JSON.stringify({ ...meta, expires_at: new Date(0).toISOString() }),
+      );
+      expect((await read()).details.cache).toBe("stale-fallback");
+      runtime.openPage = async () => {
+        throw new UrlPolicyError("denied");
+      };
+      await expect(read()).rejects.toThrow(UrlPolicyError);
+      await writeFile(
+        paths.metaPath,
+        JSON.stringify({ ...meta, final_url: "http://127.0.0.1/" }),
+      );
+      await expect(read()).rejects.toThrow(UrlPolicyError);
+    } finally {
+      await clean();
+    }
+  });
+  it("does not return cached private data after cancellation, timeout or persistent login walls", async () => {
+    const { read, runtime, clean, paths } = await fixture();
+    try {
+      await read();
+      runtime.decideUserAction = (p) => ({
+        required: true,
+        reason: "login_required",
+        message: "Sign in",
+        confidence: p.confidence,
+      });
+      const closed = vi.fn(runtime.closePage);
+      runtime.closePage = closed;
+      await expect(read("a", true)).rejects.toThrow(HandoffError);
+      runtime.waitForUserAction = async () => {
+        throw new Error("timeout");
+      };
+      await expect(read("a", true)).rejects.toThrow(HandoffError);
+      runtime.waitForUserAction = async () => true;
+      await expect(read("a", true)).rejects.toThrow(/still requires/);
+      expect(closed).toHaveBeenCalledTimes(3);
+      runtime.waitForUserAction = async () => {
+        runtime.decideUserAction = (p) => ({
+          required: false,
+          confidence: p.confidence,
+        });
+        return true;
+      };
+      expect((await read("a", true)).details.userAction).toBe(true);
+      expect(JSON.parse(await readFile(paths.metaPath, "utf8")).ttl_days).toBe(
+        1,
+      );
+      await expect(read("a", false, AbortSignal.abort())).rejects.toThrow();
+    } finally {
+      await clean();
+    }
+  });
+});
 describe("read-page tool browser lifecycle", () => {
   it("closes its page lease after a successful extraction", async () => {
     const url = "https://example.com/";

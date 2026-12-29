@@ -1,13 +1,23 @@
 {
+  "extends": "@earendil-works/pi-roam/tsconfig.plugin.json",
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
   },
-  "include": ["extensions/**/*.ts", "src/**/*.ts", "scripts/**/*.ts"]
+  "include": [
+    "roam/**/*.ts",
+    "roam/**/*.tsx",
+    "extensions/**/*.ts",
+    "src/**/*.ts",
+    "scripts/**/*.ts"
+  ]
 }

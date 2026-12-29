@@ -1,0 +1,8 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "sukitly.read-page",
+  "requires": ["pi.harness"],
+  "version": "0.2.0",
+  "title": "Read Page",
+  "description": "Read rendered HTTP and HTTPS pages as Markdown in Pi Coding Agent or Pi Roam, with local Chrome and human handoff."
+}

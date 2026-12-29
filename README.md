@@ -1,6 +1,6 @@
 # pi-read-page
 
-Let [pi](https://github.com/earendil-works/pi-coding-agent) read webpages through your local browser and return Markdown.
+Read webpages through a local browser in Pi Coding Agent or Pi Roam. Both hosts use the same extraction, pagination and URL policy.
 
 ## What it provides
 
@@ -12,13 +12,13 @@ Let [pi](https://github.com/earendil-works/pi-coding-agent) read webpages throug
 
 ## Requirements
 
-- pi.
+- Pi Coding Agent or Pi Roam CLI (tested against Roam 1.12.0 with Node 26).
 - A local Chrome/Chromium browser.
-- Bun only if you are developing or running tests locally.
+- Bun for source installations and development.
 
 `pi-read-page` uses `playwright-core`; it does not download a browser. By default it launches the `chrome` channel. On macOS, Chrome is opened through Launch Services in the background and Playwright connects over CDP, so ordinary reads do not take foreground focus. Set `READ_PAGE_CHROME_PATH` or `READ_PAGE_BROWSER_CHANNEL` if needed.
 
-## Installation
+## Coding Agent installation
 
 Install from npm:
 
@@ -46,6 +46,64 @@ cd pi-read-page
 bun install
 pi -e .
 ```
+
+## Pi Roam installation
+
+On the machine running the CLI server, use the **whole repository**, not just
+`roam/`. No Coding Agent installation, Desktop application, or additional server is needed.
+For the default instance on macOS:
+
+```bash
+git clone https://github.com/Sukitly/pi-read-page.git ~/.config/pi/server/default/plugins/pi-read-page
+cd ~/.config/pi/server/default/plugins/pi-read-page
+bun install --production --ignore-scripts --frozen-lockfile
+pi-roam plugin check .
+```
+
+Use `pi-roam paths` for other installations. Start the server in a logged-in
+graphical desktop session. A running server needs a planned restart to load
+changed external dependencies. Chord leaves Playwright, linkedom and the
+package's Node-only Defuddle bridge external so Node can load their runtime files.
+Keep the checkout and its dependencies together.
+
+### Roam usage and acceptance check
+
+1. In a private session, open Settings → Agent tools → Read Page. Enable
+   **Read web pages** at the intended scope. Reading starts off. Only human
+   administrators can change it; the standard agent management switch stays off.
+2. Ask for `https://example.com` with `limit: 1`. Expect `miss` on a new URL,
+   then `hit` on a repeat. Pass the returned `Next offset` to continue.
+3. Explicitly request `refresh: true` and check for `refresh`.
+4. Open a page requiring sign-in. Check the Roam Inbox for the hostname
+   and site. Complete the action in the original Chrome tab on the **server**,
+   then confirm. Repeat and decline. Only an eligible person can answer.
+5. Disable reading and verify the tool disappears on the next model request.
+
+```ts
+await tools.sukitly__read_page__tools__read({ url: "https://example.com" });
+```
+
+The server opens Chrome, not the web client. With the server on MBA, use MBA's
+desktop; after deployment on SMac-1 use SMac-1's desktop, even when reading
+from a phone. No remote desktop or network CDP access is provided. If Chrome
+cannot start, check the graphical login and executable path. If the desktop
+is inaccessible, decline the request. Requests expire after 15 minutes.
+Stop, access loss, a lost tab or Worker replacement invalidate the operation.
+An obsolete Inbox card can remain until expiry; answering it cannot restart
+a read. Interrupted calls are not replayed. Retry explicitly.
+
+The server requires one person with session access (including inherited access
+and Pi owners). Sharing the session prevents further reads. Existing conversation
+history can still be shared: do not share sessions containing sensitive material.
+The profile and cache live under the instance data directory at
+`sukitly.read-page/sessions/<scope>/{browser-profile,cache}`. The scope hashes
+the session, person and tool configuration IDs. Disabling reading does not
+delete local files. Treat the server OS account and installed plugins as trusted.
+The Coding Agent profile, cache and `READ_PAGE_PROFILE_DIR` are never used by Roam.
+Roam disables optional third-party Defuddle extraction and debug logging.
+The server environment controls all other browser settings, including private
+network opt-in. Never put secrets in URLs: tool arguments and results may be
+retained in conversations.
 
 ## Usage
 
@@ -95,7 +153,7 @@ If a page appears to require a real user action, handoffs are serialized: pi bri
 
 ## Cache
 
-Successful browser extractions are cached under:
+Coding Agent caches successful browser extractions under:
 
 ```text
 ~/.pi/agent/caches/read-page
@@ -108,7 +166,7 @@ Cache behavior:
 - Cache files: `content.md` and `meta.json`.
 - Writes are atomic.
 - Cached Markdown is sha256-verified on load.
-- If refresh/extraction fails and a cache entry exists, the tool returns cached content with an explicit `refresh-failed-fresh` or `stale-fallback` status.
+- Network policy denials, cancellation and failed handoffs never fall back to cache. If a normal refresh/extraction fails and a cache entry exists, the tool returns cached content with an explicit `refresh-failed-fresh` or `stale-fallback` status.
 
 ## Security model
 
@@ -159,6 +217,9 @@ Run deterministic checks:
 ```bash
 bun run lint
 bun test
+bun run test
+bun run test:roam
+pi-roam plugin check .
 ```
 
 Run the browser integration test:
@@ -209,7 +270,9 @@ pi install npm:pi-read-page
 
 ```text
 extensions/pi-read-page.ts      extension entrypoint
-src/tools/read-page.ts          tool orchestration, output formatting, TUI rendering
+roam/                           Roam server, worker, settings, handoff and Harness test
+src/core/reader.ts              shared read pipeline, result and document formatting
+src/tools/read-page.ts          Coding Agent registration and TUI rendering
 src/browser/                    browser lifecycle, extraction, handoff, confidence
 src/cache/cache.ts              cache, pagination, checksums
 src/security/url-policy.ts      URL normalization and private-network policy
